@@ -1,0 +1,761 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>HariPlay Converter — Пакетный универсальный конвертер</title>
+  <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.8.0/mammoth.browser.min.js"></script>
+  <script src="https://unpkg.com/@ffmpeg/ffmpeg@0.12.10/dist/umd/ffmpeg.js"></script>
+  <script src="https://unpkg.com/@ffmpeg/util@0.12.1/dist/umd/index.js"></script>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      font-family: system-ui, -apple-system, sans-serif;
+      background: #0f172a;
+      color: #f8fafc;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      min-height: 100vh;
+      padding: 20px;
+      margin: 0;
+    }
+    .container {
+      max-width: 580px;
+      width: 100%;
+      background: #1e293b;
+      padding: 32px;
+      border-radius: 16px;
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.4);
+      text-align: center;
+    }
+    h1 { margin: 0 0 8px; font-size: 24px; }
+    .subtitle { color: #94a3b8; font-size: 14px; margin-bottom: 24px; }
+    .selectors {
+      display: flex;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 24px;
+    }
+    .select-group {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      text-align: left;
+      gap: 6px;
+    }
+    .select-group label { font-size: 13px; color: #94a3b8; }
+    select {
+      width: 100%;
+      padding: 12px;
+      border-radius: 8px;
+      border: 1px solid #475569;
+      background: #0f172a;
+      color: #f8fafc;
+      font-size: 15px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    #swapBtn {
+      padding: 11px 14px;
+      background: #334155;
+      color: #38bdf8;
+      border: 1px solid #475569;
+      border-radius: 8px;
+      font-size: 18px;
+      cursor: pointer;
+      transition: 0.2s;
+    }
+    #swapBtn:hover { background: #475569; }
+    .drop-zone {
+      border: 2px dashed #475569;
+      border-radius: 12px;
+      padding: 32px 20px;
+      cursor: pointer;
+      transition: 0.2s;
+    }
+    .drop-zone:hover, .drop-zone.dragover {
+      border-color: #38bdf8;
+      background: #0f172a;
+    }
+    .drop-zone p { margin: 0 0 8px; font-weight: 500; }
+    .hint { font-size: 13px; color: #38bdf8; }
+    .controls {
+      margin-top: 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .file-list-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 13px;
+      color: #94a3b8;
+    }
+    .clear-btn {
+      background: transparent;
+      border: 1px solid #475569;
+      color: #f87171;
+      padding: 4px 10px;
+      border-radius: 6px;
+      font-size: 12px;
+      cursor: pointer;
+    }
+    .clear-btn:hover { background: rgba(248, 113, 113, 0.1); }
+    .file-list {
+      list-style: none;
+      padding: 0;
+      margin: 0;
+      max-height: 170px;
+      overflow-y: auto;
+      background: #0f172a;
+      border: 1px solid #334155;
+      border-radius: 8px;
+      text-align: left;
+    }
+    .file-list li {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 8px 12px;
+      border-bottom: 1px solid #1e293b;
+      font-size: 13px;
+      gap: 8px;
+    }
+    .file-list li:last-child { border-bottom: none; }
+    .file-name-span {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      flex: 1;
+    }
+    .file-size-span {
+      color: #94a3b8;
+      font-size: 12px;
+      white-space: nowrap;
+    }
+    .zip-option {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      font-size: 13px;
+      color: #cbd5e1;
+      cursor: pointer;
+    }
+    #convertBtn {
+      padding: 14px;
+      border-radius: 8px;
+      border: none;
+      background: #38bdf8;
+      color: #0f172a;
+      font-size: 16px;
+      font-weight: bold;
+      cursor: pointer;
+      transition: 0.2s;
+    }
+    #convertBtn:hover { background: #7dd3fc; }
+    #convertBtn:disabled { background: #475569; color: #94a3b8; cursor: not-allowed; }
+    #status { margin-top: 16px; font-size: 14px; font-weight: 500; min-height: 20px; }
+    .footer {
+      margin-top: 28px;
+      padding-top: 16px;
+      border-top: 1px solid #334155;
+      font-size: 13px;
+      color: #94a3b8;
+    }
+    .footer a {
+      color: #38bdf8;
+      text-decoration: none;
+      font-weight: 500;
+    }
+    .footer a:hover { text-decoration: underline; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>Конвертер форматов</h1>
+    <p class="subtitle">Загружайте сразу кучу файлов (любых форматов) и скачивайте в одном месте</p>
+
+    <div class="selectors">
+      <div class="select-group">
+        <label for="fromFormat">Загрузить формат:</label>
+        <select id="fromFormat"></select>
+      </div>
+
+      <button type="button" id="swapBtn" title="Поменять форматы местами">⇄</button>
+
+      <div class="select-group">
+        <label for="toFormat">Скачать формат:</label>
+        <select id="toFormat"></select>
+      </div>
+    </div>
+
+    <div class="drop-zone" id="dropZone">
+      <input type="file" id="fileInput" multiple hidden>
+      <p>Нажмите или перетащите сразу много файлов сюда</p>
+      <span class="hint" id="formatHint"></span>
+    </div>
+
+    <div class="controls" id="controls" style="display: none;">
+      <div class="file-list-header">
+        <span id="fileCount">Выбрано файлов: 0</span>
+        <button type="button" id="clearFilesBtn" class="clear-btn">Очистить</button>
+      </div>
+      <ul class="file-list" id="fileList"></ul>
+
+      <label class="zip-option" id="zipOptionLabel">
+        <input type="checkbox" id="packAsZip" checked>
+        <span>Скачать все готовые файлы одним ZIP-архивом</span>
+      </label>
+
+      <button id="convertBtn">Конвертировать всё и скачать</button>
+    </div>
+
+    <div id="status"></div>
+
+    <div class="footer">
+      Вопросы и предложения — поддержка:
+      <a href="mailto:haritoshka611@gmail.com">haritoshka611@gmail.com</a>
+    </div>
+  </div>
+
+  <script>
+    const fromFormat = document.getElementById('fromFormat');
+    const toFormat = document.getElementById('toFormat');
+    const swapBtn = document.getElementById('swapBtn');
+    const dropZone = document.getElementById('dropZone');
+    const fileInput = document.getElementById('fileInput');
+    const formatHint = document.getElementById('formatHint');
+    const controls = document.getElementById('controls');
+    const fileCountEl = document.getElementById('fileCount');
+    const fileListEl = document.getElementById('fileList');
+    const clearFilesBtn = document.getElementById('clearFilesBtn');
+    const packAsZipCheckbox = document.getElementById('packAsZip');
+    const zipOptionLabel = document.getElementById('zipOptionLabel');
+    const convertBtn = document.getElementById('convertBtn');
+    const statusEl = document.getElementById('status');
+
+    let selectedFiles = [];
+    let ffmpegInstance = null;
+
+    const videoFormats = ['mp4', 'webm', 'avi', 'mov', 'mkv', 'flv', 'wmv'];
+    const audioFormats = ['mp3', 'wav', 'ogg', 'aac', 'm4a', 'flac'];
+    const imageFormats = ['png', 'jpg', 'jpeg', 'webp', 'bmp', 'svg', 'gif', 'ico'];
+    const tableFormats = ['xlsx', 'xls', 'ods', 'csv', 'json'];
+    const textFormats  = ['txt', 'html', 'md', 'xml', 'json'];
+
+    const conversionMatrix = {
+      // Режим для разных файлов сразу
+      any:  ['zip', 'pdf', 'jpg', 'png', 'webp', 'mp3', 'mp4', 'txt'],
+
+      // Видео
+      mp4:  ['mp3', 'wav', 'webm', 'avi', 'mov', 'mkv', 'gif', 'zip'],
+      webm: ['mp4', 'mp3', 'wav', 'avi', 'gif', 'zip'],
+      avi:  ['mp4', 'webm', 'mp3', 'wav', 'mkv', 'zip'],
+      mov:  ['mp4', 'webm', 'mp3', 'wav', 'gif', 'zip'],
+      mkv:  ['mp4', 'webm', 'mp3', 'wav', 'avi', 'zip'],
+      flv:  ['mp4', 'mp3', 'wav', 'zip'],
+      wmv:  ['mp4', 'mp3', 'wav', 'zip'],
+
+      // Аудио
+      mp3:  ['wav', 'ogg', 'aac', 'm4a', 'flac', 'zip'],
+      wav:  ['mp3', 'ogg', 'aac', 'm4a', 'flac', 'zip'],
+      ogg:  ['mp3', 'wav', 'aac', 'flac', 'zip'],
+      aac:  ['mp3', 'wav', 'ogg', 'zip'],
+      m4a:  ['mp3', 'wav', 'ogg', 'zip'],
+      flac: ['mp3', 'wav', 'ogg', 'aac', 'zip'],
+
+      // Изображения
+      png:  ['jpg', 'webp', 'bmp', 'ico', 'pdf', 'zip'],
+      jpg:  ['png', 'webp', 'bmp', 'ico', 'pdf', 'zip'],
+      jpeg: ['png', 'webp', 'bmp', 'ico', 'pdf', 'zip'],
+      webp: ['png', 'jpg', 'bmp', 'ico', 'pdf', 'zip'],
+      bmp:  ['png', 'jpg', 'webp', 'ico', 'pdf', 'zip'],
+      svg:  ['png', 'jpg', 'webp', 'pdf', 'zip'],
+      gif:  ['png', 'jpg', 'webp', 'mp4', 'zip'],
+      ico:  ['png', 'jpg', 'webp', 'zip'],
+
+      // Документы и текст
+      docx: ['txt', 'html', 'pdf', 'zip'],
+      txt:  ['pdf', 'html', 'json', 'md', 'zip'],
+      html: ['txt', 'pdf', 'md', 'zip'],
+      md:   ['txt', 'html', 'pdf', 'zip'],
+      pdf:  ['zip'],
+      rtf:  ['txt', 'html', 'pdf', 'zip'],
+
+      // Таблицы и данные
+      xlsx: ['csv', 'json', 'html', 'txt', 'zip'],
+      xls:  ['xlsx', 'csv', 'json', 'html', 'txt', 'zip'],
+      ods:  ['xlsx', 'csv', 'json', 'html', 'zip'],
+      csv:  ['xlsx', 'json', 'html', 'txt', 'zip'],
+      json: ['xlsx', 'csv', 'txt', 'html', 'zip'],
+      xml:  ['txt', 'json', 'html', 'zip'],
+
+      // Архивы и прочее
+      zip:  ['extract'],
+      rar:  ['zip'],
+      '7z': ['zip'],
+      tar:  ['zip'],
+      gz:   ['zip'],
+      exe:  ['zip'],
+      apk:  ['zip']
+    };
+
+    const categories = {
+      'Пакетный режим': ['any'],
+      'Изображения': ['png', 'jpg', 'jpeg', 'webp', 'bmp', 'svg', 'gif', 'ico'],
+      'Видео': ['mp4', 'webm', 'avi', 'mov', 'mkv', 'flv', 'wmv'],
+      'Аудио': ['mp3', 'wav', 'ogg', 'aac', 'm4a', 'flac'],
+      'Документы и текст': ['docx', 'txt', 'html', 'md', 'pdf', 'rtf'],
+      'Таблицы и данные': ['xlsx', 'xls', 'ods', 'csv', 'json', 'xml'],
+      'Архивы и программы': ['zip', 'rar', '7z', 'tar', 'gz', 'exe', 'apk']
+    };
+
+    function initSelectors() {
+      fromFormat.innerHTML = '';
+      for (const [groupName, formats] of Object.entries(categories)) {
+        const optgroup = document.createElement('optgroup');
+        optgroup.label = groupName;
+        formats.forEach(fmt => {
+          const opt = document.createElement('option');
+          opt.value = fmt;
+          opt.textContent = fmt === 'any' ? 'ЛЮБЫЕ ФАЙЛЫ (ПАЧКОЙ)' : fmt.toUpperCase();
+          optgroup.appendChild(opt);
+        });
+        fromFormat.appendChild(optgroup);
+      }
+      updateToFormats();
+    }
+
+    function updateToFormats() {
+      const selectedFrom = fromFormat.value;
+      const targets = conversionMatrix[selectedFrom] || ['zip'];
+
+      toFormat.innerHTML = '';
+      targets.forEach(fmt => {
+        const opt = document.createElement('option');
+        opt.value = fmt;
+        opt.textContent = fmt === 'extract' ? 'РАСПАКОВАТЬ (ФАЙЛЫ)' : fmt.toUpperCase();
+        toFormat.appendChild(opt);
+      });
+
+      if (selectedFrom === 'any') {
+        fileInput.removeAttribute('accept');
+        formatHint.textContent = 'Можно загрузить любые файлы разных форматов одновременно';
+      } else {
+        fileInput.accept = `.${selectedFrom}`;
+        formatHint.textContent = `Ожидаются файлы .${selectedFrom.toUpperCase()} (или переключите на «ЛЮБЫЕ ФАЙЛЫ»)`;
+      }
+      resetFiles();
+    }
+
+    function resetFiles() {
+      selectedFiles = [];
+      fileInput.value = '';
+      controls.style.display = 'none';
+      statusEl.textContent = '';
+    }
+
+    fromFormat.addEventListener('change', updateToFormats);
+    clearFilesBtn.addEventListener('click', resetFiles);
+
+    swapBtn.addEventListener('click', () => {
+      const currentFrom = fromFormat.value;
+      const currentTo = toFormat.value;
+      if (conversionMatrix[currentTo] && conversionMatrix[currentTo].includes(currentFrom)) {
+        fromFormat.value = currentTo;
+        updateToFormats();
+        toFormat.value = currentFrom;
+      }
+    });
+
+    dropZone.addEventListener('click', () => fileInput.click());
+    dropZone.addEventListener('dragover', (e) => {
+      e.preventDefault();
+      dropZone.classList.add('dragover');
+    });
+    dropZone.addEventListener('dragleave', () => dropZone.classList.remove('dragover'));
+    dropZone.addEventListener('drop', (e) => {
+      e.preventDefault();
+      dropZone.classList.remove('dragover');
+      if (e.dataTransfer.files.length) handleFiles(e.dataTransfer.files);
+    });
+    fileInput.addEventListener('change', (e) => {
+      if (e.target.files.length) handleFiles(e.target.files);
+    });
+
+    function handleFiles(fileListObj) {
+      const files = Array.from(fileListObj);
+      if (!files.length) return;
+
+      // Если загрузили файлы разных расширений — автоматически включаем режим «ЛЮБЫЕ ФАЙЛЫ»
+      const uniqueExts = new Set(files.map(f => f.name.split('.').pop().toLowerCase()));
+      if (uniqueExts.size > 1 && fromFormat.value !== 'any') {
+        fromFormat.value = 'any';
+        updateToFormats();
+      } else if (uniqueExts.size === 1) {
+        const singleExt = [...uniqueExts][0];
+        if (fromFormat.value !== 'any' && singleExt !== fromFormat.value) {
+          if (conversionMatrix[singleExt]) {
+            fromFormat.value = singleExt;
+            updateToFormats();
+          } else {
+            fromFormat.value = 'any';
+            updateToFormats();
+          }
+        }
+      }
+
+      if (fromFormat.value === 'any') {
+        selectedFiles = selectedFiles.concat(files);
+        renderFileList();
+        statusEl.textContent = '';
+      } else {
+        const expected = fromFormat.value;
+        const validFiles = files.filter(f => f.name.split('.').pop().toLowerCase() === expected);
+        const skipped = files.length - validFiles.length;
+        selectedFiles = selectedFiles.concat(validFiles);
+        renderFileList();
+        if (skipped > 0) {
+          statusEl.style.color = '#fbbf24';
+          statusEl.textContent = `Добавлено: ${validFiles.length}. Пропущено другого формата: ${skipped}`;
+        } else {
+          statusEl.textContent = '';
+        }
+      }
+    }
+
+    function renderFileList() {
+      if (!selectedFiles.length) {
+        controls.style.display = 'none';
+        return;
+      }
+
+      fileCountEl.textContent = `Выбрано файлов: ${selectedFiles.length}`;
+      fileListEl.innerHTML = '';
+      selectedFiles.forEach((file, idx) => {
+        const li = document.createElement('li');
+        const nameSpan = document.createElement('span');
+        nameSpan.className = 'file-name-span';
+        nameSpan.textContent = `${idx + 1}. ${file.name}`;
+
+        const sizeSpan = document.createElement('span');
+        sizeSpan.className = 'file-size-span';
+        sizeSpan.id = `item-status-${idx}`;
+        sizeSpan.textContent = formatBytes(file.size);
+
+        li.appendChild(nameSpan);
+        li.appendChild(sizeSpan);
+        fileListEl.appendChild(li);
+      });
+
+      const dst = toFormat.value;
+      if (selectedFiles.length > 1 && dst !== 'zip' && dst !== 'extract') {
+        zipOptionLabel.style.display = 'flex';
+      } else {
+        zipOptionLabel.style.display = 'none';
+      }
+
+      controls.style.display = 'flex';
+    }
+
+    function formatBytes(bytes) {
+      if (bytes < 1024) return bytes + ' Б';
+      if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + ' КБ';
+      return (bytes / (1024 * 1024)).toFixed(2) + ' МБ';
+    }
+
+    toFormat.addEventListener('change', renderFileList);
+
+    async function getFFmpeg() {
+      if (ffmpegInstance) return ffmpegInstance;
+      const { FFmpeg } = FFmpegWASM;
+      const { toBlobURL } = FFmpegUtil;
+      const ffmpeg = new FFmpeg();
+      const baseURL = 'https://unpkg.com/@ffmpeg/core@0.12.6/dist/umd';
+      await ffmpeg.load({
+        coreURL: await toBlobURL(`${baseURL}/ffmpeg-core.js`, 'text/javascript'),
+        wasmURL: await toBlobURL(`${baseURL}/ffmpeg-core.wasm`, 'application/wasm'),
+      });
+      ffmpegInstance = ffmpeg;
+      return ffmpeg;
+    }
+
+    async function convertSingleFile(file, forcedSrc, dst) {
+      const actualExt = file.name.split('.').pop().toLowerCase();
+      const src = forcedSrc === 'any' ? actualExt : forcedSrc;
+      const baseName = file.name.replace(/\.[^/.]+$/, "");
+
+      if (src === dst) {
+        return { name: file.name, blob: file };
+      }
+
+      // Видео и Аудио через FFmpeg.wasm
+      if (videoFormats.includes(src) || audioFormats.includes(src) || (src === 'gif' && dst === 'mp4')) {
+        const ffmpeg = await getFFmpeg();
+        const { fetchFile } = FFmpegUtil;
+        const inputName = `in_${Date.now()}_${Math.random().toString(36).slice(2, 6)}.${src}`;
+        const outputName = `out_${Date.now()}_${Math.random().toString(36).slice(2, 6)}.${dst}`;
+
+        await ffmpeg.writeFile(inputName, await fetchFile(file));
+        await ffmpeg.exec(['-i', inputName, outputName]);
+        const data = await ffmpeg.readFile(outputName);
+
+        const mimeMap = {
+          mp4: 'video/mp4', webm: 'video/webm', avi: 'video/x-msvideo', mov: 'video/quicktime', mkv: 'video/x-matroska',
+          mp3: 'audio/mpeg', wav: 'audio/wav', ogg: 'audio/ogg', aac: 'audio/aac', m4a: 'audio/mp4', flac: 'audio/flac',
+          gif: 'image/gif'
+        };
+        const blob = new Blob([data.buffer], { type: mimeMap[dst] || 'application/octet-stream' });
+        await ffmpeg.deleteFile(inputName);
+        await ffmpeg.deleteFile(outputName);
+        return { name: `${baseName}.${dst}`, blob };
+      }
+
+      // Изображения -> Изображения
+      if (imageFormats.includes(src) && ['png', 'jpg', 'webp', 'bmp', 'ico'].includes(dst)) {
+        const img = await loadImage(file);
+        const canvas = document.createElement('canvas');
+        canvas.width = dst === 'ico' ? 64 : img.width;
+        canvas.height = dst === 'ico' ? 64 : img.height;
+        const ctx = canvas.getContext('2d');
+        if (dst === 'jpg' || dst === 'bmp') {
+          ctx.fillStyle = '#FFFFFF';
+          ctx.fillRect(0, 0, canvas.width, canvas.height);
+        }
+        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+        const mime = dst === 'jpg' ? 'image/jpeg' : (dst === 'ico' ? 'image/png' : `image/${dst}`);
+        const blob = await new Promise(res => canvas.toBlob(res, mime, 0.92));
+        return { name: `${baseName}.${dst}`, blob };
+      }
+
+      // Изображения -> PDF
+      if (imageFormats.includes(src) && dst === 'pdf') {
+        const { jsPDF } = window.jspdf;
+        const img = await loadImage(file);
+        const orientation = img.width > img.height ? 'l' : 'p';
+        const pdf = new jsPDF({ orientation, unit: 'px', format: [img.width, img.height] });
+        pdf.addImage(img, 'PNG', 0, 0, img.width, img.height);
+        return { name: `${baseName}.pdf`, blob: pdf.output('blob') };
+      }
+
+      // DOCX -> TXT / HTML / PDF
+      if (src === 'docx') {
+        const buffer = await file.arrayBuffer();
+        if (dst === 'html') {
+          const result = await mammoth.convertToHtml({ arrayBuffer: buffer });
+          const html = `<!DOCTYPE html><html><meta charset="utf-8"><body>${result.value}</body></html>`;
+          return { name: `${baseName}.html`, blob: new Blob([html], { type: 'text/html' }) };
+        } else {
+          const result = await mammoth.extractRawText({ arrayBuffer: buffer });
+          if (dst === 'pdf') {
+            const { jsPDF } = window.jspdf;
+            const pdf = new jsPDF();
+            const lines = pdf.splitTextToSize(result.value, 180);
+            pdf.text(lines, 15, 15);
+            return { name: `${baseName}.pdf`, blob: pdf.output('blob') };
+          }
+          return { name: `${baseName}.txt`, blob: new Blob([result.value], { type: 'text/plain' }) };
+        }
+      }
+
+      // RTF -> TXT / HTML / PDF
+      if (src === 'rtf') {
+        const raw = await file.text();
+        const cleanText = raw
+          .replace(/\\par[d]?/g, '\n')
+          .replace(/\\[a-z]+\d*\s?/gi, '')
+          .replace(/[{}]/g, '')
+          .trim();
+        if (dst === 'pdf') {
+          const { jsPDF } = window.jspdf;
+          const pdf = new jsPDF();
+          const lines = pdf.splitTextToSize(cleanText, 180);
+          pdf.text(lines, 15, 15);
+          return { name: `${baseName}.pdf`, blob: pdf.output('blob') };
+        } else if (dst === 'html') {
+          const html = `<!DOCTYPE html><html><meta charset="utf-8"><body><pre>${cleanText}</pre></body></html>`;
+          return { name: `${baseName}.html`, blob: new Blob([html], { type: 'text/html' }) };
+        }
+        return { name: `${baseName}.txt`, blob: new Blob([cleanText], { type: 'text/plain' }) };
+      }
+
+      // Таблицы (XLSX, XLS, ODS, CSV, JSON)
+      if (tableFormats.includes(src) && ['xlsx', 'csv', 'json', 'html', 'txt'].includes(dst)) {
+        const buffer = await file.arrayBuffer();
+        const workbook = XLSX.read(buffer);
+        const bookType = dst === 'txt' ? 'csv' : dst;
+        const output = XLSX.write(workbook, { bookType, type: 'array' });
+        return { name: `${baseName}.${dst}`, blob: new Blob([output]) };
+      }
+
+      // Текстовые форматы (TXT, HTML, MD, XML, JSON)
+      if (textFormats.includes(src)) {
+        const text = await file.text();
+        if (dst === 'pdf') {
+          const { jsPDF } = window.jspdf;
+          const pdf = new jsPDF();
+          const lines = pdf.splitTextToSize(text, 180);
+          pdf.text(lines, 15, 15);
+          return { name: `${baseName}.pdf`, blob: pdf.output('blob') };
+        } else if (dst === 'html') {
+          const html = `<!DOCTYPE html><html><meta charset="utf-8"><body><pre>${text}</pre></body></html>`;
+          return { name: `${baseName}.html`, blob: new Blob([html], { type: 'text/html' }) };
+        }
+        return { name: `${baseName}.${dst}`, blob: new Blob([text], { type: 'text/plain' }) };
+      }
+
+      throw new Error(`Нельзя перевести .${src} в .${dst}`);
+    }
+
+    convertBtn.addEventListener('click', async () => {
+      if (!selectedFiles.length) return;
+      const src = fromFormat.value;
+      const dst = toFormat.value;
+
+      convertBtn.disabled = true;
+      clearFilesBtn.disabled = true;
+      statusEl.style.color = '#38bdf8';
+
+      try {
+        // 1. Упаковка всех загруженных файлов в один ZIP
+        if (dst === 'zip') {
+          statusEl.textContent = `Упаковка ${selectedFiles.length} файл(ов) в ZIP...`;
+          const zip = new JSZip();
+          const used = new Set();
+          selectedFiles.forEach((file, idx) => {
+            let name = file.name;
+            let c = 1;
+            while (used.has(name)) {
+              const dot = file.name.lastIndexOf('.');
+              name = dot > 0 ? `${file.name.slice(0, dot)}_${c}${file.name.slice(dot)}` : `${file.name}_${c}`;
+              c++;
+            }
+            used.add(name);
+            zip.file(name, file);
+            const st = document.getElementById(`item-status-${idx}`);
+            if (st) { st.style.color = '#4ade80'; st.textContent = 'Готово ✓'; }
+          });
+          const blob = await zip.generateAsync({ type: 'blob' });
+          const zipName = selectedFiles.length === 1
+            ? `${selectedFiles[0].name.replace(/\.[^/.]+$/, "")}.zip`
+            : `hariplay_archive_${selectedFiles.length}_files.zip`;
+          downloadBlob(blob, zipName);
+          statusEl.style.color = '#4ade80';
+          statusEl.textContent = `Готово! Архив ${zipName} скачан`;
+          return;
+        }
+
+        // 2. Распаковка ZIP-архивов
+        if (src === 'zip' && dst === 'extract') {
+          let extractedCount = 0;
+          for (let i = 0; i < selectedFiles.length; i++) {
+            statusEl.textContent = `Распаковка архива ${i + 1} из ${selectedFiles.length}...`;
+            const zip = await JSZip.loadAsync(selectedFiles[i]);
+            const entries = Object.values(zip.files).filter(entry => !entry.dir);
+            for (const entry of entries) {
+              const blob = await entry.async('blob');
+              const cleanName = entry.name.split('/').pop();
+              downloadBlob(blob, cleanName);
+              extractedCount++;
+              await sleep(150);
+            }
+            const st = document.getElementById(`item-status-${i}`);
+            if (st) { st.style.color = '#4ade80'; st.textContent = 'Распакован ✓'; }
+          }
+          statusEl.style.color = '#4ade80';
+          statusEl.textContent = `Готово! Извлечено файлов: ${extractedCount}`;
+          return;
+        }
+
+        // 3. Пакетная конвертация остальных форматов
+        const results = [];
+        for (let i = 0; i < selectedFiles.length; i++) {
+          const file = selectedFiles[i];
+          const st = document.getElementById(`item-status-${i}`);
+          statusEl.textContent = `Обработка файла ${i + 1} из ${selectedFiles.length}: ${file.name}...`;
+          if (st) { st.style.color = '#38bdf8'; st.textContent = 'В работе...'; }
+
+          try {
+            const res = await convertSingleFile(file, src, dst);
+            results.push(res);
+            if (st) { st.style.color = '#4ade80'; st.textContent = 'Готово ✓'; }
+          } catch (err) {
+            if (st) { st.style.color = '#f87171'; st.textContent = 'Ошибка ✕'; }
+          }
+        }
+
+        if (!results.length) {
+          throw new Error('Ни один файл не удалось сконвертировать в выбранный формат');
+        }
+
+        if (results.length > 1 && packAsZipCheckbox.checked) {
+          statusEl.textContent = 'Сборка общего ZIP-архива...';
+          const zip = new JSZip();
+          const used = new Set();
+          results.forEach(item => {
+            let name = item.name;
+            let c = 1;
+            while (used.has(name)) {
+              const dot = item.name.lastIndexOf('.');
+              name = dot > 0 ? `${item.name.slice(0, dot)}_${c}${item.name.slice(dot)}` : `${item.name}_${c}`;
+              c++;
+            }
+            used.add(name);
+            zip.file(name, item.blob);
+          });
+          const zipBlob = await zip.generateAsync({ type: 'blob' });
+          downloadBlob(zipBlob, `converted_${dst}_${results.length}_files.zip`);
+        } else {
+          for (const item of results) {
+            downloadBlob(item.blob, item.name);
+            await sleep(150);
+          }
+        }
+
+        statusEl.style.color = '#4ade80';
+        statusEl.textContent = `Готово! Сконвертировано ${results.length} из ${selectedFiles.length} файлов`;
+      } catch (err) {
+        statusEl.style.color = '#f87171';
+        statusEl.textContent = 'Ошибка: ' + err.message;
+      } finally {
+        convertBtn.disabled = false;
+        clearFilesBtn.disabled = false;
+      }
+    });
+
+    function loadImage(file) {
+      return new Promise((resolve, reject) => {
+        const img = new Image();
+        img.onload = () => {
+          URL.revokeObjectURL(img.src);
+          resolve(img);
+        };
+        img.onerror = reject;
+        img.src = URL.createObjectURL(file);
+      });
+    }
+
+    function downloadBlob(blob, filename) {
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      a.click();
+      URL.revokeObjectURL(url);
+    }
+
+    function sleep(ms) {
+      return new Promise(resolve => setTimeout(resolve, ms));
+    }
+
+    initSelectors();
+  </script>
+</body>
+</html>
